@@ -1,7 +1,7 @@
 {
   "name": "@pristine-ts/cloudflare",
   "version": "4.0.20",
-  "description": "",
+  "description": "Cloudflare integrations (R2 object storage and Workers mappers) for Pristine-TS.",
   "module": "dist/lib/esm/cloudflare.module.js",
   "main": "dist/lib/cjs/cloudflare.module.js",
   "types": "dist/types/cloudflare.module.d.ts",
@@ -12,9 +12,14 @@
     "test:cov": "jest --coverage"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1055.0",
+    "@aws-sdk/s3-request-presigner": "^3.1055.0",
     "@pristine-ts/common": "file:../common",
+    "@pristine-ts/configuration": "file:../configuration",
+    "@pristine-ts/core": "file:../core",
     "@pristine-ts/logging": "file:../logging",
-    "@pristine-ts/networking": "file:../networking"
+    "@pristine-ts/networking": "file:../networking",
+    "tsyringe": "^4.8.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20231025.0",
