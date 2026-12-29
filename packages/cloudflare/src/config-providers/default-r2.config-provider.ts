@@ -1,8 +1,8 @@
 import {injectConfig, moduleScoped, tag} from "@pristine-ts/common";
-import {injectable, injectAll} from "tsyringe";
+import {injectable} from "tsyringe";
 import {CloudflareConfigurationKeys} from "../cloudflare.configuration-keys";
 import {CloudflareModuleKeyname} from "../cloudflare.module.keyname";
-import {DEFAULT_R2_INSTANCE_NAME, R2ConfigProviderToken, R2ConfigToken} from "../cloudflare.tokens";
+import {DEFAULT_R2_INSTANCE_NAME, R2ConfigProviderToken} from "../cloudflare.tokens";
 import {R2Config} from "../configs/r2.config";
 import {R2Jurisdiction, R2JurisdictionEnum} from "../enums/r2-jurisdiction.enum";
 import {CloudflareErrorCode} from "../errors/cloudflare-error-code.enum";
@@ -12,17 +12,15 @@ import {R2ConfigProviderInterface} from "../interfaces/r2-config-provider.interf
 /**
  * Default `R2ConfigProviderInterface` registered by `CloudflareModule`.
  *
- * Resolves named R2 instances from two sources (in priority order):
- * 1. Static `R2Config` objects registered under `R2ConfigToken` via `providerRegistrations`.
- * 2. Module-level `CloudflareConfigurationKeys` (`pristine.cloudflare.*`) for the `"default"`
- *    instance when at least one R2 configuration parameter is set.
+ * Resolves the `"default"` R2 instance from module-level `CloudflareConfigurationKeys`
+ * (`pristine.cloudflare.*`) when at least one R2 configuration parameter is set.
+ * For multi-instance / multi-bucket apps, register an additional `@tag("R2ConfigProviderInterface")`
+ * provider that resolves each `instanceName` from your application's configuration.
  */
 @tag(R2ConfigProviderToken)
 @moduleScoped(CloudflareModuleKeyname)
 @injectable()
 export class DefaultR2ConfigProvider implements R2ConfigProviderInterface {
-  private readonly registeredConfigs: R2Config[];
-
   public constructor(
     @injectConfig(CloudflareConfigurationKeys.AccountId) private readonly accountId: string = "",
     @injectConfig(CloudflareConfigurationKeys.R2AccessKeyId) private readonly accessKeyId: string = "",
@@ -31,26 +29,15 @@ export class DefaultR2ConfigProvider implements R2ConfigProviderInterface {
     @injectConfig(CloudflareConfigurationKeys.R2Jurisdiction) private readonly jurisdiction: R2Jurisdiction = R2JurisdictionEnum.Default,
     @injectConfig(CloudflareConfigurationKeys.R2Endpoint) private readonly endpoint: string = "",
     @injectConfig(CloudflareConfigurationKeys.R2PublicBaseUrl) private readonly publicBaseUrl: string = "",
-    @injectAll(R2ConfigToken, {isOptional: true}) r2Configs: R2Config[] = [],
   ) {
-    this.registeredConfigs = r2Configs ?? [];
   }
 
   public supports(instanceName: string): boolean {
-    if (this.findRegisteredConfig(instanceName) !== undefined) {
-      return true;
-    }
-
     return instanceName === DEFAULT_R2_INSTANCE_NAME && this.hasModuleLevelDefaultConfig();
   }
 
   public getR2Config(instanceName: string): R2Config {
-    const registered = this.findRegisteredConfig(instanceName);
-    if (registered !== undefined) {
-      return registered;
-    }
-
-    if (instanceName === DEFAULT_R2_INSTANCE_NAME && this.hasModuleLevelDefaultConfig()) {
+    if (this.supports(instanceName)) {
       const normalizedJurisdiction = (this.jurisdiction?.trim() || R2JurisdictionEnum.Default) as R2Jurisdiction;
       return {
         instanceName: DEFAULT_R2_INSTANCE_NAME,
@@ -69,16 +56,6 @@ export class DefaultR2ConfigProvider implements R2ConfigProviderInterface {
       CloudflareErrorCode.R2InstanceNotFound,
       {instanceName},
     );
-  }
-
-  private findRegisteredConfig(instanceName: string): R2Config | undefined {
-    // Search in reverse so later provider registrations override earlier ones for the same name.
-    for (let i = this.registeredConfigs.length - 1; i >= 0; i--) {
-      if (this.registeredConfigs[i].instanceName === instanceName) {
-        return this.registeredConfigs[i];
-      }
-    }
-    return undefined;
   }
 
   private hasModuleLevelDefaultConfig(): boolean {

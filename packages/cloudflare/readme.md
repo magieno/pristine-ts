@@ -10,7 +10,7 @@ npm install @pristine-ts/cloudflare
 
 ## Quick Start (Default Single-Instance Configuration)
 
-Import `CloudflareModule` into your application module and configure it via environment variables (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`, and optionally `CLOUDFLARE_R2_DEFAULT_BUCKET`, `CLOUDFLARE_R2_JURISDICTION`, `CLOUDFLARE_R2_ENDPOINT`, `CLOUDFLARE_R2_PUBLIC_BASE_URL`) or explicit module configuration overrides:
+Import `CloudflareModule` into your application module and configure it via environment variables (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`, and optionally `CLOUDFLARE_R2_DEFAULT_BUCKET`, `CLOUDFLARE_R2_JURISDICTION`, `CLOUDFLARE_R2_ENDPOINT`, `CLOUDFLARE_R2_PUBLIC_BASE_URL`), `pristine.config.ts`, or explicit configuration overrides passed to `kernel.start()`:
 
 ```ts
 import {AppModuleInterface} from "@pristine-ts/common";
@@ -51,44 +51,53 @@ await kernel.start(AppModule, {
 
 ## Multi-Instance / Multi-Bucket Configuration
 
-### Option 1: Static `R2Config` Provider Registrations
+To connect to multiple R2 accounts or buckets without mutating a shared client, implement `R2ConfigProviderInterface`, decorate it with `@tag("R2ConfigProviderInterface")` and `@injectable()`, and inject your configuration values via `@injectConfig(...)`:
 
 ```ts
-import {AppModuleInterface} from "@pristine-ts/common";
-import {CloudflareModule, R2Config, R2ConfigToken} from "@pristine-ts/cloudflare";
+import {injectConfig, tag} from "@pristine-ts/common";
+import {R2Config, R2ConfigProviderInterface} from "@pristine-ts/cloudflare";
+import {injectable} from "tsyringe";
 
-export const AppModule: AppModuleInterface = {
-  keyname: "my.app",
-  importModules: [CloudflareModule],
-  importServices: [],
-  providerRegistrations: [
-    {
-      token: R2ConfigToken,
-      useValue: {
-        instanceName: "artifacts",
-        accountId: "...",
-        accessKeyId: "...",
-        secretAccessKey: "...",
+@tag("R2ConfigProviderInterface")
+@injectable()
+export class AppR2ConfigProvider implements R2ConfigProviderInterface {
+  constructor(
+    @injectConfig("app.r2.accountId") private readonly accountId: string,
+    @injectConfig("app.r2.artifacts.accessKeyId") private readonly artifactsAccessKeyId: string,
+    @injectConfig("app.r2.artifacts.secretAccessKey") private readonly artifactsSecretAccessKey: string,
+    @injectConfig("app.r2.backups.accessKeyId") private readonly backupsAccessKeyId: string,
+    @injectConfig("app.r2.backups.secretAccessKey") private readonly backupsSecretAccessKey: string,
+  ) {}
+
+  supports(instanceName: string): boolean {
+    return instanceName === "artifacts" || instanceName === "backups";
+  }
+
+  getR2Config(instanceName: string): R2Config {
+    if (instanceName === "artifacts") {
+      return {
+        instanceName,
+        accountId: this.accountId,
+        accessKeyId: this.artifactsAccessKeyId,
+        secretAccessKey: this.artifactsSecretAccessKey,
         defaultBucket: "app-artifacts",
         publicBaseUrl: "https://cdn.example.com",
-      } satisfies R2Config,
-    },
-    {
-      token: R2ConfigToken,
-      useValue: {
-        instanceName: "backups",
-        accountId: "...",
-        accessKeyId: "...",
-        secretAccessKey: "...",
-        jurisdiction: "eu",
-        defaultBucket: "db-backups",
-      } satisfies R2Config,
-    },
-  ],
-};
+      };
+    }
+
+    return {
+      instanceName,
+      accountId: this.accountId,
+      accessKeyId: this.backupsAccessKeyId,
+      secretAccessKey: this.backupsSecretAccessKey,
+      jurisdiction: "eu",
+      defaultBucket: "db-backups",
+    };
+  }
+}
 ```
 
-Bind a scoped client via `forInstance(name)` so callers don't repeat `instanceName`:
+Then bind a scoped client via `forInstance(name)` so callers don't repeat `instanceName`:
 
 ```ts
 const artifacts = this.r2.forInstance("artifacts");
@@ -96,27 +105,6 @@ const backups = this.r2.forInstance("backups");
 
 await artifacts.upload("app-artifacts", "v1/app.dmg", data, {contentType: "application/octet-stream"});
 const url = artifacts.getPublicUrl("v1/app.dmg");
-```
-
-### Option 2: Custom `R2ConfigProviderInterface`
-
-```ts
-import {tag} from "@pristine-ts/common";
-import {R2Config, R2ConfigProviderInterface} from "@pristine-ts/cloudflare";
-import {injectable} from "tsyringe";
-
-@tag("R2ConfigProviderInterface")
-@injectable()
-export class AppR2ConfigProvider implements R2ConfigProviderInterface {
-  supports(instanceName: string): boolean {
-    return instanceName === "artifacts" || instanceName === "backups";
-  }
-
-  getR2Config(instanceName: string): R2Config {
-    // Return R2Config resolved from your app's configuration or secrets
-    ...
-  }
-}
 ```
 
 ## Configuration Keys

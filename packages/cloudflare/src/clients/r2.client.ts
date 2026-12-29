@@ -737,7 +737,7 @@ export class R2Client implements R2ClientInterface {
     }
 
     throw new CloudflareR2ConfigError(
-      `The Cloudflare R2 configuration for instance '${resolvedName}' does not exist. Configure the module parameters (pristine.cloudflare.*) or register an R2Config / R2ConfigProviderInterface for '${resolvedName}'.`,
+      `The Cloudflare R2 configuration for instance '${resolvedName}' does not exist. Configure the module parameters (pristine.cloudflare.*) or register an R2ConfigProviderInterface for '${resolvedName}'.`,
       CloudflareErrorCode.R2InstanceNotFound,
       {instanceName: resolvedName},
     );

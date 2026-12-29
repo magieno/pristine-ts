@@ -3,8 +3,9 @@ import {R2Jurisdiction} from "../enums/r2-jurisdiction.enum";
 /**
  * Configuration describing a single Cloudflare R2 account/connection instance.
  *
- * Multiple instances can be registered via `R2ConfigToken` provider registrations or custom
- * `@tag("R2ConfigProviderInterface")` implementations, keyed by `instanceName`.
+ * The default instance is resolved from `CloudflareModule`'s configuration parameters
+ * (`CloudflareConfigurationKeys`). Additional named instances can be supplied by registering
+ * custom `@tag("R2ConfigProviderInterface")` implementations keyed by `instanceName`.
  */
 export interface R2Config {
   /**

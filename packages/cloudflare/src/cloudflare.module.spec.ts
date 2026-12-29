@@ -5,7 +5,7 @@ import {injectable} from "tsyringe";
 import {CloudflareConfigurationKeys} from "./cloudflare.configuration-keys";
 import {CloudflareModule} from "./cloudflare.module";
 import {CloudflareModuleKeyname} from "./cloudflare.module.keyname";
-import {R2ClientToken, R2ConfigProviderToken, R2ConfigToken} from "./cloudflare.tokens";
+import {R2ClientToken, R2ConfigProviderToken} from "./cloudflare.tokens";
 import {R2Config} from "./configs/r2.config";
 import {R2ClientInterface} from "./interfaces/r2-client.interface";
 import {R2ConfigProviderInterface} from "./interfaces/r2-config-provider.interface";
@@ -104,32 +104,43 @@ describe("CloudflareModule", () => {
     });
   });
 
-  it("should boot without global credentials and support multi-instance R2ConfigToken registrations", async () => {
-    const artifactsConfig: R2Config = {
-      instanceName: "artifacts",
-      accountId: "acct-art",
-      accessKeyId: "ak-art",
-      secretAccessKey: "sk-art",
-      defaultBucket: "app-artifacts",
-      publicBaseUrl: "https://cdn.example.com",
-    };
-    const backupsConfig: R2Config = {
-      instanceName: "backups",
-      endpoint: "http://127.0.0.1:9000",
-      accessKeyId: "minio",
-      secretAccessKey: "miniosecret",
-      defaultBucket: "db-backups",
-      forcePathStyle: true,
+  it("should boot without global credentials and support multi-instance @tag('R2ConfigProviderInterface') providers", async () => {
+    const configs: Record<string, R2Config> = {
+      artifacts: {
+        instanceName: "artifacts",
+        accountId: "acct-art",
+        accessKeyId: "ak-art",
+        secretAccessKey: "sk-art",
+        defaultBucket: "app-artifacts",
+        publicBaseUrl: "https://cdn.example.com",
+      },
+      backups: {
+        instanceName: "backups",
+        endpoint: "http://127.0.0.1:9000",
+        accessKeyId: "minio",
+        secretAccessKey: "miniosecret",
+        defaultBucket: "db-backups",
+        forcePathStyle: true,
+      },
     };
 
+    @tag(R2ConfigProviderToken)
+    @injectable()
+    class MultiBucketR2ConfigProvider implements R2ConfigProviderInterface {
+      public supports(instanceName: string): boolean {
+        return Object.prototype.hasOwnProperty.call(configs, instanceName);
+      }
+
+      public getR2Config(instanceName: string): R2Config {
+        return configs[instanceName];
+      }
+    }
+
     const appModule: AppModuleInterface = {
-      keyname: "test.cloudflare.multi",
+      keyname: "test.cloudflare.multi-provider",
       importModules: [CloudflareModule],
-      importServices: [],
-      providerRegistrations: [
-        {token: R2ConfigToken, useValue: artifactsConfig},
-        {token: R2ConfigToken, useValue: backupsConfig},
-      ],
+      importServices: [MultiBucketR2ConfigProvider],
+      providerRegistrations: [],
     };
 
     const kernel = new Kernel();
@@ -150,45 +161,6 @@ describe("CloudflareModule", () => {
       protocol: "http:",
       hostname: "127.0.0.1",
       port: 9000,
-    });
-  });
-
-  it("should support custom @tag('R2ConfigProviderInterface') providers registered in the container", async () => {
-    @tag(R2ConfigProviderToken)
-    @injectable()
-    class DynamicTestR2ConfigProvider implements R2ConfigProviderInterface {
-      public supports(instanceName: string): boolean {
-        return instanceName === "dynamic-tenant";
-      }
-
-      public getR2Config(instanceName: string): R2Config {
-        return {
-          instanceName,
-          accountId: "acct-dynamic",
-          accessKeyId: "ak-dyn",
-          secretAccessKey: "sk-dyn",
-          jurisdiction: "eu",
-          publicBaseUrl: "https://tenant.example.com",
-        };
-      }
-    }
-
-    const appModule: AppModuleInterface = {
-      keyname: "test.cloudflare.custom-provider",
-      importModules: [CloudflareModule],
-      importServices: [],
-      providerRegistrations: [],
-    };
-
-    const kernel = new Kernel();
-    await kernel.start(appModule);
-
-    const r2 = kernel.container.resolve<R2ClientInterface>(R2ClientToken);
-    const tenant = r2.forInstance("dynamic-tenant");
-
-    expect(tenant.getPublicUrl("logo.svg")).toBe("https://tenant.example.com/logo.svg");
-    expect(await tenant.getClient().config.endpoint!()).toMatchObject({
-      hostname: "acct-dynamic.eu.r2.cloudflarestorage.com",
     });
   });
 });
