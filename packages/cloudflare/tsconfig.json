@@ -6,9 +6,6 @@
   "compilerOptions": {
     "declarationDir": "dist/types",
     "rootDir": "src",
-    "types": [
-      "jest"
-    ],
     "outDir": "dist/lib/esm"
   },
   "exclude": [
