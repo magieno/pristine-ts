@@ -1,6 +1,6 @@
 {
   "name": "@pristine-ts/cloudflare",
-  "version": "4.0.21",
+  "version": "4.0.22",
   "description": "Cloudflare integrations (R2 object storage and Workers mappers) for Pristine-TS.",
   "module": "dist/lib/esm/cloudflare.module.js",
   "main": "dist/lib/cjs/cloudflare.module.js",
